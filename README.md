@@ -1,55 +1,66 @@
 # dmhy-get-api-unofficial
 
-Yet another [DMHY](https://share.dmhy.org/) scraper
+动漫花园非官方爬虫：**可嵌入的 Node npm 库 + 独立 HTTP API**。两个入口使用同一套缓存、限速和解析逻辑。
 
-[![npm](https://img.shields.io/npm/v/dmhy-get-api-unofficial.svg)](https://www.npmjs.com/package/dmhy-get-api-unofficial)
+要求 Node **24.x**，npm，ESM。当前仓库为 **2.0.0 本地重构版本，未自动发布到 npm**。
 
-[Swagger Doc](https://garden.yinyan.fr/swagger)
+## 开发与运行
 
-[Demonstration](https://garden.yinyan.fr/)
-
-[Built in React UI](https://github.com/yinyanfr/dmhy-alt-ui-unofficial)
-
-## Quick Start
-
-```
-npm install dmhy-get-api-unofficial
-```
-
-### Use the express app or router
-
-```typescript
-import { dmhyRouter } from "dmhy-get-api-unofficial" // router
-import { app as yourApp } from "dmhy-get-api-unofficial" // express app instance
+```sh
+npm ci
+npm run typecheck
+npm run lint
+npm test
+npm run build
+npm start
 ```
 
-### Use the scraper
+默认监听 `127.0.0.1:20226`：
 
-```typescript
-import { scrapeDMHYList } from "dmhy-get-api-unofficial"
+- `GET /api/list?keyword=动画`
+- `GET /api/options`
+- `GET /healthz`
+- OpenAPI：`/api/doc`，Swagger UI：`/swagger`
+
+开发运行：`npm run dev`。默认测试完全离线；真实上游检查必须显式运行 `npm run check:upstream`。
+
+## 作为库使用
+
+未发布时，先 `npm pack`，再在消费者项目中 `npm install /absolute/path/dmhy-get-api-unofficial-2.0.0.tgz`。
+
+```ts
+import { createDMHYClient } from 'dmhy-get-api-unofficial';
+
+// 仅在 Node 服务端，每个长驻进程复用一个实例，不要每次请求创建。
+const client = createDMHYClient();
+const { data, meta } = await client.getList({ keyword: '动画', page: 1 });
+console.log(data, meta.fetchedAt, meta.stale);
+
+// 宿主退出时调用，而不是每次请求后调用。
+await client.close();
 ```
 
-```typescript
-interface DMHYSearchQuery {
-  keyword?: string | number;
-  sort_id?: string | number;
-  team_id?: string | number;
-  user_id?: string | number;
-  order?: 'date-desc' | 'date-asc' | 'rel';
-  page?: string | number;
-}
+HTTP 工厂独立入口：
 
-async function scrapeDMHYList(
-  queries: DMHYSearchQuery = {},
-  options: Record<string, unknown> = {},
-): Promise<string> // return the html text
+```ts
+import { createDMHYApp } from 'dmhy-get-api-unofficial/http';
+const app = createDMHYApp({ client });
 ```
 
-### Use the parser
+默认成功缓存 10 分钟；最多 500 条、估算 32 MiB 数据；上游并发 1、请求间隔至少 2 秒。仅特定网络/状态错误允许返回自成功抓取起未满 60 分钟的旧数据。静态搜索选项不是实时列表。
 
-```typescript
-import { parseDMHYList, parseDMHYSearchOptions } from "dmhy-get-api-unofficial"
-```
+## 文档
 
-- parseDMHYSearchOptions(): returns directly the advanced search options (see swagger).
-- parseDMHYList(html: string): returns info scraping from list view (see swagger). 
+- [更新日志](CHANGELOG.md)
+- [文档索引](docs/README.md)
+- [架构与资源边界](docs/architecture.md)
+- [库 API 与前端接入](docs/library.md)
+- [HTTP API](docs/api.md) / [OpenAPI JSON](docs/openapi.json)
+- [部署和环境变量](docs/deployment.md)
+- [1.x → 2.x 迁移](docs/migration.md)
+- [测试、基线与上游验证](docs/validation.md)
+- [交接说明](docs/handoff.md)
+
+包消费验收：`npm run verify:package`。Docker：`docker build -t dmhy-api .`。
+
+本项目不下载资源，不绕过验证码或封禁，不提供跨实例共享缓存。公开部署请设置访客限制，并遵守上游规则及适用法律。

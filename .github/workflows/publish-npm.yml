@@ -1,0 +1,154 @@
+name: Publish npm, GHCR and GitHub Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Never interrupt a partially completed publication.
+concurrency:
+  group: publish-main
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.version.outputs.changed }}
+      version: ${{ steps.version.outputs.version }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
+      npm_tag: ${{ steps.version.outputs.npm_tag }}
+      image: ${{ steps.version.outputs.image }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Check pushed version and extract release notes
+        id: version
+        run: node scripts/prepare-release.mjs
+      - uses: actions/upload-artifact@v4
+        if: steps.version.outputs.changed == 'true'
+        with:
+          name: release-notes
+          path: release-notes.md
+          if-no-files-found: error
+
+  checks:
+    needs: prepare
+    if: needs.prepare.outputs.changed == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: [prepare, checks]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      IMAGE: ${{ needs.prepare.outputs.image }}
+      NPM_TAG: ${{ needs.prepare.outputs.npm_tag }}
+      SCARF_ANALYTICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with:
+          name: release-notes
+      - name: Reject conflicting release tag before publishing anything
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          const tag = `v${process.env.VERSION}`;
+          const repo = process.env.GITHUB_REPOSITORY;
+          const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
+          try {
+            gh('api', `repos/${repo}/git/ref/tags/${tag}`);
+            const target = gh('api', `repos/${repo}/commits/${tag}`, '--jq', '.sha').trim();
+            if (target !== process.env.GITHUB_SHA) throw new Error(`${tag} points to ${target}`);
+          } catch (error) {
+            if (!String(error.stderr).includes('404')) throw error;
+          }
+          NODE
+      - run: npm ci
+      - name: Pack exact npm artifact
+        run: |
+          npm pack --json > "$RUNNER_TEMP/pack.json"
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const [pack] = JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP + "/pack.json", "utf8"));
+            fs.appendFileSync(process.env.GITHUB_ENV, `TARBALL=${pack.filename}\nINTEGRITY=${pack.integrity}\n`);
+          '
+      - name: Publish npm package with provenance (OIDC)
+        # A rerun may skip an identical immutable npm artifact, never a different one.
+        run: node scripts/publish-npm.mjs
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish multi-platform image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:${{ env.VERSION }}
+            ${{ env.IMAGE }}:v${{ env.VERSION }}
+            ${{ needs.prepare.outputs.prerelease == 'false' && format('{0}:latest', env.IMAGE) || '' }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Create tag and GitHub Release from CHANGELOG
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PRERELEASE: ${{ needs.prepare.outputs.prerelease }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process';
+          const tag = `v${process.env.VERSION}`;
+          const repo = process.env.GITHUB_REPOSITORY;
+          const gh = (...args) => execFileSync('gh', args, { encoding: 'utf8' });
+          // Reject an existing tag pointing at another commit.
+          try {
+            gh('api', `repos/${repo}/git/ref/tags/${tag}`);
+            const target = gh('api', `repos/${repo}/commits/${tag}`, '--jq', '.sha').trim();
+            if (target !== process.env.GITHUB_SHA) throw new Error(`${tag} points to ${target}`);
+          } catch (error) {
+            if (!String(error.stderr).includes('404')) throw error;
+          }
+          let exists = false;
+          try {
+            gh('api', `repos/${repo}/releases/tags/${tag}`);
+            exists = true;
+          } catch (error) {
+            if (!String(error.stderr).includes('404')) throw error;
+          }
+          if (exists) {
+            console.log(`${tag} release already exists; leaving published notes/assets unchanged`);
+          } else {
+            const args = ['release', 'create', tag, process.env.TARBALL,
+              '--target', process.env.GITHUB_SHA, '--title', tag,
+              '--notes-file', 'release-notes.md'];
+            if (process.env.PRERELEASE === 'true') args.push('--prerelease', '--latest=false');
+            gh(...args);
+          }
+          NODE

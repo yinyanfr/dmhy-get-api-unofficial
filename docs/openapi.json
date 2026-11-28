@@ -1,0 +1,186 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Unofficial DMHY API",
+    "version": "2.0.0",
+    "description": "单实例内存缓存；成功缓存 10 分钟。抓取失败可返回最长 60 分钟旧数据。所有展示字段为纯文本。"
+  },
+  "paths": {
+    "/api/list": {
+      "get": {
+        "summary": "查询资源列表",
+        "parameters": [
+          { "name": "keyword", "in": "query", "schema": { "type": "string", "maxLength": 200 } },
+          {
+            "name": "sort_id",
+            "in": "query",
+            "schema": { "type": "string", "pattern": "^[0-9]+$" }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "schema": { "type": "string", "pattern": "^[0-9]+$" }
+          },
+          {
+            "name": "user_id",
+            "in": "query",
+            "schema": { "type": "string", "pattern": "^[0-9]+$" }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": { "type": "integer", "minimum": 1, "maximum": 1000, "default": 1 }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": ["date-desc", "date-asc", "rel"],
+              "default": "date-desc"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "列表（可为空），或带 stale=true 的有限旧数据",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/ListResult" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "500": { "$ref": "#/components/responses/Error" },
+          "502": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" },
+          "504": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/options": {
+      "get": {
+        "summary": "读取静态搜索选项快照（不是实时字幕组清单）",
+        "responses": {
+          "200": {
+            "description": "静态选项",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["data", "meta"],
+                  "properties": {
+                    "data": { "$ref": "#/components/schemas/SearchOptions" },
+                    "meta": {
+                      "type": "object",
+                      "properties": {
+                        "source": { "const": "static" },
+                        "snapshot": { "type": "string" }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/healthz": {
+      "get": {
+        "summary": "进程存活检查，不访问上游",
+        "responses": { "200": { "description": "进程存活" } }
+      }
+    }
+  },
+  "components": {
+    "responses": {
+      "Error": {
+        "description": "类型化错误；429/503 等可能附带 Retry-After（秒）",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": ["error", "requestId"],
+              "properties": {
+                "error": {
+                  "type": "object",
+                  "required": ["code", "message"],
+                  "properties": { "code": { "type": "string" }, "message": { "type": "string" } }
+                },
+                "requestId": { "type": "string" }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Item": {
+        "type": "object",
+        "required": ["id", "title"],
+        "properties": {
+          "id": { "type": "string", "description": "完整 topic slug，不只是数字 ID" },
+          "title": { "type": "string" },
+          "group": { "type": "string" },
+          "groupId": { "type": "string" },
+          "category": { "type": "string" },
+          "categoryId": { "type": "string" },
+          "uploader": { "type": "string" },
+          "uploaderId": { "type": "string" },
+          "color": { "type": "string" },
+          "time": {
+            "type": "string",
+            "format": "date-time",
+            "description": "UTC ISO 8601；上游原始时间默认按 UTC+8 解释，可配置"
+          },
+          "size": { "type": "integer", "minimum": 0, "description": "bytes，按 1024 换算并取整" },
+          "magnet": { "type": "string", "pattern": "^magnet:" },
+          "seeder": { "type": "integer", "minimum": 0 },
+          "leecher": { "type": "integer", "minimum": 0 },
+          "completed": { "type": "integer", "minimum": 0 }
+        }
+      },
+      "ListResult": {
+        "type": "object",
+        "required": ["data", "meta"],
+        "properties": {
+          "data": { "type": "array", "items": { "$ref": "#/components/schemas/Item" } },
+          "meta": {
+            "type": "object",
+            "required": ["fetchedAt", "expiresAt", "staleUntil", "cache", "stale"],
+            "properties": {
+              "fetchedAt": { "type": "string", "format": "date-time" },
+              "expiresAt": { "type": "string", "format": "date-time" },
+              "staleUntil": { "type": "string", "format": "date-time" },
+              "cache": { "enum": ["hit", "miss", "coalesced", "stale"] },
+              "stale": { "type": "boolean" }
+            }
+          }
+        }
+      },
+      "SearchOption": {
+        "type": "object",
+        "required": ["value", "label"],
+        "properties": {
+          "value": { "type": "string" },
+          "label": { "type": "string" },
+          "color": { "type": "string" }
+        }
+      },
+      "SearchOptions": {
+        "type": "object",
+        "required": ["categories", "groups", "orders"],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/SearchOption" }
+          },
+          "groups": { "type": "array", "items": { "$ref": "#/components/schemas/SearchOption" } },
+          "orders": { "type": "array", "items": { "$ref": "#/components/schemas/SearchOption" } }
+        }
+      }
+    }
+  }
+}

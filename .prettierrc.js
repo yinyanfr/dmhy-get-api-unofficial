@@ -1,5 +1,5 @@
-const fabric = require('@umijs/fabric')
-
-module.exports = {
-  ...fabric.prettier,
-}
+export default {
+  singleQuote: true,
+  trailingComma: 'all',
+  printWidth: 100,
+};
