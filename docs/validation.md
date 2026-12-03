@@ -4,11 +4,20 @@
 
 ## 2.1.1 / Issue #2：文件列表缺名
 
-- 分支 `fix/issue-2-missing-file-names`；用户已授权提交、推送和发布 2.1.1，远程 CI 及产物需另行核验。公开 npm 2.1.0 不含此修复。
+- 分支 `fix/issue-2-missing-file-names` 已合并 main；2.1.1 已发布，发布提交及 `v2.1.1` 标签为 `d9bc548fa48ca31f9fbd89ab7d4812fb4b63f8f9`。公开 npm 2.1.0 不含此修复。
 - 222 项离线测试通过；typecheck、ESLint、Prettier 及独立 tarball 的构建、公共类型/解析器、HTTP 工厂和生产服务退出验收通过。
-- 新增合成缩减 fixture，按 Issue #2 报告的图标、大小和空白但缺少名称的结构建模；不是该资源的实时 HTML 抓取。本轮没有请求真实上游或运行 Docker，也未声称远程 CI 通过。
+- 新增合成缩减 fixture，按 Issue #2 报告的图标、大小和空白但缺少名称的结构建模；不是该资源的实时 HTML 抓取。本轮没有请求真实上游或在本机运行 Docker。
 - 覆盖单条/部分/全部缺名、嵌套文件和目录缺名；缺名时省略整个 `files` 并返回 `filesUnavailableReason: "missing-name"`，其余详情可用。公共客户端缓存命中和 HTTP 200/JSON/OpenAPI 均有回归。
 - 缺少容器、明确空列表、完整列表不返回缺名标记；未知结构、隐藏的非直接嵌套条目、非法路径及节点/文本/深度/条目/路径预算超限仍报错，不因缺名而短路检查。
+
+### 2.1.1 远程发布验收（2026-12-03）
+
+- [分支 CI #47103430969](https://github.com/yinyanfr/dmhy-get-api-unofficial/actions/runs/47103430969) 和 [发布工作流 #47103665298](https://github.com/yinyanfr/dmhy-get-api-unofficial/actions/runs/47103665298) 全部通过，包含 222 项测试及独立包/Docker 运行验收。
+- npm 发布后曾短暂处于 processing 状态，公开查询返回 404；随后确认 `dmhy-get-api-unofficial@2.1.1` 可安装，`latest` 为 2.1.1，registry 提供 SLSA provenance。没有重复发布。
+- [GitHub Release v2.1.1](https://github.com/yinyanfr/dmhy-get-api-unofficial/releases/tag/v2.1.1) 于 `2026-12-03T12:18:20Z` 发布；实际下载 npm tarball 和 Release 附件，两者均匹配 `sha512-RmIkmrGwCaYyaGpu0ShxO74hJnjD+zqAMdy6Mh74tRkZh/XocOpI10gchECZ2cECD2I36RHC1PftUbJ7hvMHYw==`。
+- GHCR `2.1.1`、`v2.1.1`、`latest` 指向同一 index：`sha256:c83f9df80d552946e6e3f6329abcbe05d501be8f6dab952bf592bf636530caf6`，三个远程 manifest 均含 `linux/amd64` 和 `linux/arm64`；不声称本机双架构运行验收。
+- 独立临时消费者从公开 npm 安装精确版本，使用合成 fixture 和带正确 HTML Content-Type 的模拟 fetch 验证缺名标记、`files` 缺失、标题/简介/下载字段保留和缓存命中；没有请求真实上游。
+- 发布后仅补记验收记录，不修改版本号、移动标签或重新发布。Issue #2 未在本次发布操作中自动关闭。
 
 ## 2.1.0 详情能力
 

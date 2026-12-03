@@ -4,6 +4,7 @@
 
 - 包名：`dmhy-get-api-unofficial`。
 - 版本：**2.1.1**，Node **24.x**，ESM；Issue #2 修复的远程发布状态见 [validation.md](validation.md)。
+- 2.1.1 已于 2026-12-03 发布，npm `latest` 为 2.1.1；发布提交 `d9bc548`，GHCR 双架构及 Release 附件均已核验。
 - 详情能力已从 `feat/topic-details` 合并 main；2.1.0 已于 2026-12-03 发布至 npm、GHCR 和 [GitHub Release](https://github.com/yinyanfr/dmhy-get-api-unofficial/releases/tag/v2.1.0)，发布提交为 `31ae743`。完整验收记录见 [validation.md](validation.md)。
 - 核心入口：`dmhy-get-api-unofficial`。
 - HTTP 工厂入口：`dmhy-get-api-unofficial/http`。
@@ -62,6 +63,7 @@ const topic = await dmhy.getTopic('732031_Seitokai_ni_mo_Ana_wa_Aru!_08_1080p');
 完整命令与真实上游验证边界见 [validation.md](validation.md)。
 
 - 2.1.0：**203 项离线测试通过**，类型/lint/格式及独立包验收通过；完整范围见 [validation.md](validation.md)。
+- 2.1.1：**222 项离线测试通过**，本地类型/lint/格式/独立包及远程 Docker 验收通过；公开 npm 安装后的缺名契约和缓存测试通过，无新增真实上游请求。
 - 独立 tarball 安装、Node 导入、严格 TypeScript 声明解析、模拟查询、静态 JSON、HTTP 工厂、生产服务及 SIGTERM 验收通过。
 - Docker：本机 daemon 未运行，本地验收受阻；远程分支 CI 已通过 Docker 非 root 运行及接口验收。发布工作流还会重新执行完整检查；远程记录见 [validation.md](validation.md)。
 - `npm audit`：重构后已知依赖漏洞 **0 项**。
@@ -83,4 +85,4 @@ npm install /Users/yan/Documents/GitHub/dmhy-get-api-unofficial/dmhy-get-api-uno
 
 本地 2.1.0 tarball 已包含详情审查后的元数据作用域、容器节点和文件列表识别修复；安装过旧的同版本本地产物时，需要重新安装更新文件，并在节点映射中支持 `container`。
 
-2026-12-03 已按用户授权完成 2.1.0 发布及 Issue #1 回复关闭。2.1.1 修复在独立分支完成，用户已授权提交、推送和发布；远程验收另记。没有修改前端仓库。
+2026-12-03 已按用户授权完成 2.1.0 发布及 Issue #1 回复关闭。2.1.1 修复已提交、推送、合并 main 并发布，远程验收完成；Issue #2 未自动关闭。没有修改前端仓库。
