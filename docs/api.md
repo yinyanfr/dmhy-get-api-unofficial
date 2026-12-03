@@ -52,6 +52,16 @@
 
 `meta.cache`：`miss` 本次抓取，`hit` 新鲜缓存，`coalesced` 加入已有同键查询，`stale` 刷新失败返回旧数据。旧数据不会续期。
 
+## `GET /api/topic/:slug`
+
+独立详情接口，成功响应为 `{ data: DMHYTopic, meta: ListMeta }`；不依赖此前访问列表。slug 使用完整标识（支持 `!` 或一次编码后的 `%21`），不带 `.html`，不接受查询参数或双重编码。
+
+返回纯文本基础字段、固定来源原站地址、受限结构化简介、文件路径及 bytes、校验过的磁力和 BTIH、可选的种子地址及会员限制标识。图片仅返回占位，不提供第三方 URL 或图片代理；消费者不得直接插入上游 HTML。完整字段及渲染契约见 [topic.md](topic.md) 和 OpenAPI。
+
+`TOPIC_NOT_FOUND` 返回 404，不缓存不存在结果或将旧详情伪装成成功。未知/拦截页面、大小/解析预算超限返回相应错误，不返回空详情。列表与详情共享缓存总预算、调度及冷却。
+
+简介中的同名 CSS 类不会被用作正式元数据。块容器为 `container`（渲染为 `div`），与 `paragraph`（`p`）分开；正式文件列表存在但结构无法识别时返回 `PARSE_ERROR` / 502，不返回 `files: []`。
+
 ## `GET /api/options`
 
 ```json
@@ -79,7 +89,7 @@
 | 状态 | code                                                                              |
 | ---- | --------------------------------------------------------------------------------- |
 | 400  | INVALID_QUERY                                                                     |
-| 404  | NOT_FOUND                                                                         |
+| 404  | NOT_FOUND（接口不存在）、TOPIC_NOT_FOUND（资源不存在）                            |
 | 405  | METHOD_NOT_ALLOWED                                                                |
 | 429  | RATE_LIMITED                                                                      |
 | 499  | ABORTED（通常调用方已断开）                                                       |
@@ -93,7 +103,7 @@
 ## 其他行为
 
 - `GET /healthz` 返回 `{"status":"ok"}`，不访问上游，不受 `/api` 访客限流。
-- `/api/list`、`/api/options` 支持 GET/HEAD，其他方法返回 405（CORS 预检除外）。
+- `/api/list`、`/api/options`、`/api/topic/:slug` 支持 GET/HEAD，其他方法返回 405（CORS 预检除外）。
 - 未知路由返回 JSON 404，不提供前端静态文件或 SPA fallback。
 - 每次响应带 `X-Request-Id`，默认 `Cache-Control: no-store`；客户端内部缓存不等于 CDN 缓存。
 - 默认 60 次/分钟/IP，即使命中缓存也计数。可信代理及 CORS 必须显式配置。

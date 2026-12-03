@@ -2,7 +2,7 @@
 
 动漫花园非官方爬虫：**可嵌入的 Node npm 库 + 独立 HTTP API**。两个入口使用同一套缓存、限速和解析逻辑。
 
-要求 Node **24.x**，npm，ESM。当前仓库为 **2.0.0 本地重构版本，未自动发布到 npm**。
+要求 Node **24.x**，npm，ESM。**2.1.0** 新增独立资源详情查询，兼容 2.0.0 列表与选项接口。版本说明见 [CHANGELOG](CHANGELOG.md)，发布产物见 [GitHub Releases](https://github.com/yinyanfr/dmhy-get-api-unofficial/releases)。
 
 ## 开发与运行
 
@@ -18,6 +18,7 @@ npm start
 默认监听 `127.0.0.1:20226`：
 
 - `GET /api/list?keyword=动画`
+- `GET /api/topic/:slug`
 - `GET /api/options`
 - `GET /healthz`
 - OpenAPI：`/api/doc`，Swagger UI：`/swagger`
@@ -26,7 +27,11 @@ npm start
 
 ## 作为库使用
 
-未发布时，先 `npm pack`，再在消费者项目中 `npm install /absolute/path/dmhy-get-api-unofficial-2.0.0.tgz`。
+```sh
+npm install dmhy-get-api-unofficial@2.1.0
+```
+
+本地验证也可先 `npm pack`，再在消费者项目中 `npm install /absolute/path/dmhy-get-api-unofficial-2.1.0.tgz`。从早期本地 2.1.0 tarball 升级时，请重新安装正式产物；简介渲染须支持 `container → div`，图片仍只显示占位，详见 [详情契约](docs/topic.md)。
 
 ```ts
 import { createDMHYClient } from 'dmhy-get-api-unofficial';
@@ -35,6 +40,9 @@ import { createDMHYClient } from 'dmhy-get-api-unofficial';
 const client = createDMHYClient();
 const { data, meta } = await client.getList({ keyword: '动画', page: 1 });
 console.log(data, meta.fetchedAt, meta.stale);
+// 不依赖此前访问列表；列表和详情共用同一个实例。
+const topic = await client.getTopic('732031_Seitokai_ni_mo_Ana_wa_Aru!_08_1080p');
+console.log(topic.data.title, topic.data.files);
 
 // 宿主退出时调用，而不是每次请求后调用。
 await client.close();
@@ -55,6 +63,7 @@ const app = createDMHYApp({ client });
 - [文档索引](docs/README.md)
 - [架构与资源边界](docs/architecture.md)
 - [库 API 与前端接入](docs/library.md)
+- [独立详情、结构化简介与图片占位契约](docs/topic.md)
 - [HTTP API](docs/api.md) / [OpenAPI JSON](docs/openapi.json)
 - [部署和环境变量](docs/deployment.md)
 - [1.x → 2.x 迁移](docs/migration.md)

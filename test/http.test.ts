@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import request from 'supertest';
+import { readFileSync } from 'node:fs';
+import { load } from 'cheerio';
 import { createDMHYClient, DMHYError } from '../src/index.js';
 import { createDMHYApp, readServerConfig } from '../src/http/index.js';
 import type { DMHYClient } from '../src/types.js';
@@ -94,6 +96,9 @@ it.each([
   ['COOLDOWN', 503],
 ] as const)('maps %s to %s without leaking details', async (code, status) => {
   const client: DMHYClient = {
+    getTopic: async () => {
+      throw new DMHYError('TOPIC_NOT_FOUND', '资源不存在');
+    },
     getList: async () => {
       throw new DMHYError(code, 'safe', 1000);
     },
@@ -115,4 +120,97 @@ it('validates environment rather than silently accepting unsafe values', () => {
   expect(() => readServerConfig({ PORT: 'oops' })).toThrow();
   expect(() => readServerConfig({ TRUST_PROXY: 'true' })).toThrow();
   expect(() => readServerConfig({ CORS_ORIGINS: 'https://site.test/path' })).toThrow();
+});
+
+const topicSlug = '732031_Seitokai_ni_mo_Ana_wa_Aru%21_08_1080p';
+function topicSetup(status = 200, body?: string) {
+  const topicHTML = readFileSync(new URL('./fixtures/topic-single.html', import.meta.url), 'utf8');
+  const fetch = vi.fn(async () => response(body ?? topicHTML, status));
+  const client = createDMHYClient({ fetch, minIntervalMs: 0 });
+  clients.push(client);
+  const logger = vi.fn();
+  return { app: createDMHYApp({ client, logger }), fetch, logger };
+}
+
+it('serves standalone details, HEAD, method errors, and safe route-template logs', async () => {
+  const { app, fetch, logger } = topicSetup();
+  const first = await request(app).get(`/api/topic/${topicSlug}`).expect(200);
+  expect(first.body.data.id).toBe(topicSlug);
+  expect(first.body.data.imagePolicy).toBe('unsupported');
+  expect(first.body.meta.cache).toBe('miss');
+  await request(app)
+    .get(`/api/topic/${topicSlug.replace('%21', '!')}`)
+    .expect(200);
+  await request(app).head(`/api/topic/${topicSlug}`).expect(200);
+  await request(app).post(`/api/topic/${topicSlug}`).expect(405).expect('Allow', 'GET, HEAD');
+  expect(fetch).toHaveBeenCalledOnce();
+  const logs = JSON.stringify(logger.mock.calls);
+  expect(logs).toContain('/api/topic/:slug');
+  expect(logs).not.toContain('732031');
+  expect(logs).not.toContain('magnet:');
+  const doc = (await request(app).get('/api/doc').expect(200)).body;
+  expect(doc.paths['/api/topic/{slug}'].get.responses['404']).toBeDefined();
+  const element = doc.components.schemas.TopicContentNode.oneOf.find(
+    (schema: { properties: { type: { const: string } } }) =>
+      schema.properties.type.const === 'element',
+  );
+  expect(element.properties.tag.enum).toContain('container');
+});
+
+it.each(['123_%', '123_%FF', '123_%2521', '123_%2F', '123_a%3Fx', '123_a?url=https://evil.test'])(
+  'rejects malformed or double-encoded HTTP slug %s before fetching',
+  async (slug) => {
+    const { app, fetch } = topicSetup();
+    await request(app).get(`/api/topic/${slug}`).expect(400);
+    expect(fetch).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  [404, 404, 'TOPIC_NOT_FOUND'],
+  [403, 502, 'UPSTREAM_BLOCKED'],
+  [503, 502, 'UPSTREAM_STATUS'],
+] as const)('maps upstream detail status %s to HTTP %s', async (upstream, status, code) => {
+  const { app } = topicSetup(upstream);
+  const res = await request(app).get(`/api/topic/${topicSlug}`).expect(status);
+  expect(res.body.error.code).toBe(code);
+  expect(JSON.stringify(res.body)).not.toContain(topicSlug);
+});
+
+it('passes HTTP consumer disconnects to the shared topic request', async () => {
+  let signal: AbortSignal | undefined;
+  let ready!: () => void;
+  const started = new Promise<void>((resolve) => {
+    ready = resolve;
+  });
+  const client = createDMHYClient({
+    fetch: async (_url, options) => {
+      signal = options?.signal as AbortSignal;
+      ready();
+      return new Promise(() => {});
+    },
+  });
+  clients.push(client);
+  const app = createDMHYApp({ client });
+  const pending = request(app).get(`/api/topic/${topicSlug}`);
+  pending.end(() => {});
+  await started;
+  pending.abort();
+  await vi.waitFor(() => expect(signal?.aborted).toBe(true));
+});
+
+it('maps a positively identified upstream 200 missing-topic panel to HTTP 404', async () => {
+  const missing = readFileSync(new URL('./fixtures/topic-not-found.html', import.meta.url), 'utf8');
+  const { app } = topicSetup(200, missing);
+  const res = await request(app).get(`/api/topic/${topicSlug}`).expect(404);
+  expect(res.body.error.code).toBe('TOPIC_NOT_FOUND');
+});
+
+it('maps unrecognized file-list content to HTTP 502, not a successful empty list', async () => {
+  const $ = load(readFileSync(new URL('./fixtures/topic-single.html', import.meta.url), 'utf8'));
+  $('.file_list').html('<ul><p>File listing temporarily unavailable</p></ul>');
+  const { app } = topicSetup(200, $.html());
+  const res = await request(app).get(`/api/topic/${topicSlug}`).expect(502);
+  expect(res.body.error.code).toBe('PARSE_ERROR');
+  expect(res.body.data).toBeUndefined();
 });

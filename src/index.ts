@@ -5,5 +5,7 @@ export type { DMHYErrorCode } from './errors.js';
 export { normalizeQuery, QUERY_LIMITS } from './query.js';
 export { parseDMHYList, parseSize, parseTime } from './parser/list.js';
 export type { ParserOptions } from './parser/list.js';
+export { parseDMHYTopic, parseTopicMagnet } from './parser/topic.js';
+export { normalizeTopicSlug, TOPIC_LIMITS } from './topic.js';
 export { parseDMHYSearchOptions, parseAdvancedSearchOptions } from './parser/options.js';
 export type * from './types.js';

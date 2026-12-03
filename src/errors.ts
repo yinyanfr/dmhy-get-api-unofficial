@@ -1,5 +1,6 @@
 export type DMHYErrorCode =
   | 'INVALID_QUERY'
+  | 'TOPIC_NOT_FOUND'
   | 'NETWORK_ERROR'
   | 'UPSTREAM_TIMEOUT'
   | 'UPSTREAM_STATUS'

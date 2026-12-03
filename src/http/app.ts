@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { dirname } from 'node:path';
 import { DMHYError } from '../errors.js';
 import { parseHTTPQuery } from '../query.js';
+import { normalizeTopicSlug } from '../topic.js';
 import type { DMHYClient } from '../types.js';
 
 export interface HTTPLog {
@@ -29,6 +30,7 @@ export interface AppOptions {
 
 const codes: Record<string, number> = {
   INVALID_QUERY: 400,
+  TOPIC_NOT_FOUND: 404,
   NETWORK_ERROR: 502,
   UPSTREAM_TIMEOUT: 504,
   UPSTREAM_STATUS: 502,
@@ -61,7 +63,23 @@ export function createDMHYRouter(client: DMHYClient): express.Router {
   router.get('/options', async (_req, res) => {
     res.json(await client.getOptions());
   });
-  router.all(['/list', '/options'], (_req, res) => {
+  router.get('/topic/:slug', async (req, res) => {
+    // Express already decodes params. Validate the raw segment instead, exactly
+    // once, so double-encoded separators/percent escapes are never accepted.
+    const slug = normalizeTopicSlug(req.url.slice('/topic/'.length));
+    const controller = new AbortController();
+    const abort = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on('close', abort);
+    try {
+      const result = await client.getTopic(slug, { signal: controller.signal });
+      if (!controller.signal.aborted) res.json(result);
+    } finally {
+      res.removeListener('close', abort);
+    }
+  });
+  router.all(['/list', '/options', '/topic/:slug'], (_req, res) => {
     res
       .set('Allow', 'GET, HEAD')
       .status(405)
@@ -101,9 +119,12 @@ export function createDMHYApp(options: AppOptions): express.Express {
           event: 'request',
           requestId,
           method: req.method,
-          route: ['/api/list', '/api/options', '/healthz', '/api/doc'].includes(req.path)
-            ? req.path
-            : 'other',
+          route:
+            req.route?.path === '/topic/:slug'
+              ? '/api/topic/:slug'
+              : ['/api/list', '/api/options', '/healthz', '/api/doc'].includes(req.path)
+                ? req.path
+                : 'other',
           status: res.statusCode,
           durationMs: now() - start,
         });
@@ -189,8 +210,10 @@ export function createDMHYApp(options: AppOptions): express.Express {
       requestId: res.locals.requestId,
     });
   });
-  const errorHandler: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+  const errorHandler: ErrorRequestHandler = (rawError: unknown, _req, res, _next) => {
     if (res.headersSent || res.destroyed) return;
+    const error =
+      rawError instanceof URIError ? new DMHYError('INVALID_QUERY', '请求编码无效') : rawError;
     const known = error instanceof DMHYError;
     const status = known ? (codes[error.code] ?? 500) : 500;
     if (known && error.retryAfterMs !== undefined) {

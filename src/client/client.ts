@@ -1,11 +1,15 @@
 import { DMHYError, abortError } from '../errors.js';
 import { normalizeQuery } from '../query.js';
 import { parseDMHYList } from '../parser/list.js';
+import { parseDMHYTopic } from '../parser/topic.js';
+import { normalizeTopicSlug } from '../topic.js';
 import { parseDMHYSearchOptions } from '../parser/options.js';
 import type {
   DMHYClient,
   DMHYItem,
+  DMHYTopic,
   ListResult,
+  TopicResult,
   ListMeta,
   DMHYQuery,
   CallOptions,
@@ -45,14 +49,19 @@ export interface ClientOptions extends Partial<
 }
 
 interface Entry {
-  data: DMHYItem[];
+  data: DMHYItem[] | DMHYTopic;
   fetchedAt: number;
   bytes: number;
 }
 interface Flight {
   controller: AbortController;
   promise: Promise<void>;
-  waiters: Set<(value?: ListResult, error?: unknown) => void>;
+  waiters: Set<(value?: Result, error?: unknown) => void>;
+}
+
+interface Result {
+  data: Entry['data'];
+  meta: ListMeta;
 }
 
 const staleEligible = (error: unknown): boolean =>
@@ -118,7 +127,7 @@ export function createDMHYClient(options: ClientOptions = {}): DMHYClient {
     return entry;
   }
 
-  function result(entry: Entry, status: ListMeta['cache']): ListResult {
+  function result(entry: Entry, status: ListMeta['cache']): Result {
     return {
       data: structuredClone(entry.data),
       meta: {
@@ -136,7 +145,7 @@ export function createDMHYClient(options: ClientOptions = {}): DMHYClient {
       throw new DMHYError('COOLDOWN', '上游失败冷却中', cooldownUntil - now());
   }
 
-  function start(key: string, query: DMHYQuery): Flight {
+  function start(key: string, load: (signal: AbortSignal) => Promise<Entry['data']>): Flight {
     const controller = new AbortController();
     const deadline = setTimeout(
       () => controller.abort(new DMHYError('UPSTREAM_TIMEOUT', '查询总期限已到')),
@@ -153,13 +162,8 @@ export function createDMHYClient(options: ClientOptions = {}): DMHYClient {
         );
         const started = now();
         try {
-          const html = await fetchHTML(normalizeQuery(query), controller.signal, {
-            fetch: options.fetch ?? globalThis.fetch,
-            maxResponseBytes: config.maxResponseBytes,
-            now,
-          });
+          const data = await load(controller.signal);
           if (controller.signal.aborted) throw controller.signal.reason;
-          const data = parseDMHYList(html, { timezoneOffsetMinutes: config.timezoneOffsetMinutes });
           const entry = { data, fetchedAt: now(), bytes: Buffer.byteLength(JSON.stringify(data)) };
           if (entry.bytes <= config.maxCacheBytes) {
             drop(key);
@@ -180,7 +184,10 @@ export function createDMHYClient(options: ClientOptions = {}): DMHYClient {
           emit({ type: 'upstream', status: 'success', durationMs: now() - started });
           return result(entry, 'miss');
         } catch (error) {
-          if (error instanceof DMHYError && !['ABORTED', 'CLOSED'].includes(error.code)) {
+          if (
+            error instanceof DMHYError &&
+            !['ABORTED', 'CLOSED', 'TOPIC_NOT_FOUND'].includes(error.code)
+          ) {
             failures++;
             failureVersion++;
             lastFailure = error;
@@ -225,12 +232,12 @@ export function createDMHYClient(options: ClientOptions = {}): DMHYClient {
     return flight;
   }
 
-  function wait(flight: Flight, signal?: AbortSignal): Promise<ListResult> {
+  function wait(flight: Flight, signal?: AbortSignal): Promise<Result> {
     if (flight.waiters.size >= config.maxWaitersPerKey)
       return Promise.reject(new DMHYError('OVERLOADED', '同一查询等待者过多', 2000));
     return new Promise((resolve, reject) => {
       let done = false;
-      const finish = (value?: ListResult, error?: unknown) => {
+      const finish = (value?: Result, error?: unknown) => {
         if (done) return;
         done = true;
         signal?.removeEventListener('abort', abort);
@@ -248,40 +255,82 @@ export function createDMHYClient(options: ClientOptions = {}): DMHYClient {
     });
   }
 
+  function available(call: CallOptions): void {
+    if (closed) throw new DMHYError('CLOSED', '客户端已关闭');
+    if (call.signal?.aborted) throw abortError();
+  }
+
+  async function request(
+    key: string,
+    load: (signal: AbortSignal) => Promise<Entry['data']>,
+    call: CallOptions,
+  ): Promise<Result> {
+    const entry = cached(key);
+    if (entry && now() - entry.fetchedAt < config.freshTtlMs) {
+      emit({ type: 'cache', status: 'hit' });
+      return result(entry, 'hit');
+    }
+    try {
+      checkCooldown();
+      let flight = flights.get(key);
+      // A fully abandoned request must not capture a subsequent caller.
+      if (flight?.controller.signal.aborted) flight = undefined;
+      const coalesced = !!flight;
+      const value = await wait(flight ?? start(key, load), call.signal);
+      if (coalesced) value.meta.cache = 'coalesced';
+      emit({ type: 'cache', status: value.meta.cache });
+      return value;
+    } catch (error) {
+      // A definitive deletion invalidates an old success but is not a global outage.
+      if (error instanceof DMHYError && error.code === 'TOPIC_NOT_FOUND') drop(key);
+      const old = cached(key);
+      if (
+        !call.signal?.aborted &&
+        old &&
+        (staleEligible(error) ||
+          (error instanceof DMHYError && error.code === 'COOLDOWN' && staleEligible(lastFailure)))
+      ) {
+        emit({ type: 'cache', status: 'stale' });
+        return result(old, 'stale');
+      }
+      throw error;
+    }
+  }
+
+  const transportOptions = {
+    fetch: options.fetch ?? globalThis.fetch,
+    maxResponseBytes: config.maxResponseBytes,
+    now,
+  };
+  const parserOptions = { timezoneOffsetMinutes: config.timezoneOffsetMinutes };
   return {
-    async getList(query = {}, call: CallOptions = {}) {
-      if (closed) throw new DMHYError('CLOSED', '客户端已关闭');
-      if (call.signal?.aborted) throw abortError();
+    async getList(query: DMHYQuery = {}, call: CallOptions = {}) {
+      available(call);
       const normalized = normalizeQuery(query);
-      const key = JSON.stringify(normalized);
-      const entry = cached(key);
-      if (entry && now() - entry.fetchedAt < config.freshTtlMs) {
-        emit({ type: 'cache', status: 'hit' });
-        return result(entry, 'hit');
-      }
-      try {
-        checkCooldown();
-        let flight = flights.get(key);
-        // A fully abandoned request must not capture a subsequent caller.
-        if (flight?.controller.signal.aborted) flight = undefined;
-        const coalesced = !!flight;
-        const value = await wait(flight ?? start(key, normalized), call.signal);
-        if (coalesced) value.meta.cache = 'coalesced';
-        emit({ type: 'cache', status: value.meta.cache });
-        return value;
-      } catch (error) {
-        const old = cached(key);
-        if (
-          !call.signal?.aborted &&
-          old &&
-          (staleEligible(error) ||
-            (error instanceof DMHYError && error.code === 'COOLDOWN' && staleEligible(lastFailure)))
-        ) {
-          emit({ type: 'cache', status: 'stale' });
-          return result(old, 'stale');
-        }
-        throw error;
-      }
+      // Disjoint key namespaces ensure each public method's data shape.
+      return request(
+        `list:${JSON.stringify(normalized)}`,
+        async (signal) =>
+          parseDMHYList(
+            await fetchHTML({ kind: 'list', query: normalized }, signal, transportOptions),
+            parserOptions,
+          ),
+        call,
+      ) as Promise<ListResult>;
+    },
+    async getTopic(slug: string, call: CallOptions = {}) {
+      available(call);
+      const normalized = normalizeTopicSlug(slug);
+      return request(
+        `topic:${normalized}`,
+        async (signal) =>
+          parseDMHYTopic(
+            await fetchHTML({ kind: 'topic', slug: normalized }, signal, transportOptions),
+            normalized,
+            parserOptions,
+          ),
+        call,
+      ) as Promise<TopicResult>;
     },
     async getOptions() {
       if (closed) throw new DMHYError('CLOSED', '客户端已关闭');

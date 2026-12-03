@@ -29,13 +29,14 @@ try {
     ['/api/doc', 200],
     ['/swagger', 200],
     ['/missing', 404],
+    ['/api/topic/invalid', 400],
   ]) {
     const response = await fetch('http://127.0.0.1:' + port + path);
     assert.equal(response.status, status, path);
     await response.arrayBuffer();
   }
   console.log(
-    'Docker: non-root runtime, health, static options, docs and 404 OK (no upstream fetch)',
+    'Docker: non-root runtime, health, static options, docs, invalid topic and 404 OK (no upstream fetch)',
   );
 } finally {
   clearTimeout(watchdog);

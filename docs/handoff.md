@@ -3,18 +3,20 @@
 ## 版本与入口
 
 - 包名：`dmhy-get-api-unofficial`。
-- 本地版本：**2.0.0**，Node **24.x**，ESM。
-- 基于提交 `3be3c09` 的工作区改动；未提交、未发布 npm、未推送镜像。
+- 版本：**2.1.0**，Node **24.x**，ESM。
+- 详情能力在 `feat/topic-details` 分支开发，合并到 main 的版本变更触发发布工作流。发布产物与状态以 [GitHub Release](https://github.com/yinyanfr/dmhy-get-api-unofficial/releases/tag/v2.1.0)、npm registry 和 [Actions](https://github.com/yinyanfr/dmhy-get-api-unofficial/actions/workflows/publish-npm.yml) 为准；验收记录见 [validation.md](validation.md)。
 - 核心入口：`dmhy-get-api-unofficial`。
 - HTTP 工厂入口：`dmhy-get-api-unofficial/http`。
 - 前端仓库 `/Users/yan/Documents/GitHub/dmhy-modern-ui` 未修改。
 
 ## 接入方式
 
-本仓库运行 `npm pack` 获得 tarball；前端通过绝对路径安装该文件，不依赖尚未发布的 npm 版本：
+正式版本从 npm 安装；本地开发可通过 `npm pack` 生成的 tarball 安装：
 
 ```sh
-npm install /absolute/path/dmhy-get-api-unofficial-2.0.0.tgz
+npm install dmhy-get-api-unofficial@2.1.0
+# 或本地产物：
+# npm install /absolute/path/dmhy-get-api-unofficial-2.1.0.tgz
 ```
 
 前端只在 Node 服务端创建并复用一个客户端：
@@ -24,12 +26,18 @@ import { createDMHYClient, DMHYError } from 'dmhy-get-api-unofficial';
 
 export const dmhy = createDMHYClient();
 const result = await dmhy.getList({ keyword: '动画', page: 1 });
+const topic = await dmhy.getTopic('732031_Seitokai_ni_mo_Ana_wa_Aru!_08_1080p');
+// topic.data: DMHYTopic；topic.meta 与列表相同。
 // result.data: DMHYItem[]
 // result.meta: fetchedAt / expiresAt / staleUntil / cache / stale
 // 退出时 await dmhy.close()
 ```
 
-主要类型：`DMHYQuery`、`NormalizedQuery`、`DMHYItem`、`ListResult`、`ListMeta`、`SearchOptions`、`OptionsResult`、`DMHYClient`、`DMHYErrorCode`。
+主要类型：`DMHYQuery`、`NormalizedQuery`、`DMHYItem`、`ListResult`、`ListMeta`、`SearchOptions`、`OptionsResult`、`DMHYClient`、`DMHYErrorCode`，以及 `DMHYTopic`、`TopicResult`、`TopicFile`、`TopicContentNode`、`TopicContentTag`。
+
+独立详情 HTTP 为 `GET /api/topic/:slug`。返回结构化简介、文件路径及大小、规范化磁力/BTIH 和可选的会员种子链接。**图片仅占位、不返回第三方 URL、不支持代理**；消费者不能让浏览器自行访问图床。完整接入和安全契约见 [topic.md](topic.md)。本库不实现前端页面路由。
+
+简介渲染须区分 `container → div` 和 `paragraph → p`，避免 SSR 无效嵌套。正文里的 CSS 类不参与正式元数据提取；文件列表存在但结构未知时返回解析错误，不当作零文件。
 
 无需额外部署爬虫 HTTP 服务。不要从浏览器直接调用库，不要在每次请求创建实例。宿主仍需在对外接口实现访客限流和输入边界；库的上游保护不等于访客限流。
 
@@ -51,20 +59,24 @@ const result = await dmhy.getList({ keyword: '动画', page: 1 });
 
 完整命令与真实上游验证边界见 [validation.md](validation.md)。
 
-- 离线测试：**102 项通过**（含 20 项发布自动化测试）；类型检查、ESLint、Prettier、生产构建通过。
+- 2.1.0：**203 项离线测试通过**，类型/lint/格式及独立包验收通过；完整范围见 [validation.md](validation.md)。
 - 独立 tarball 安装、Node 导入、严格 TypeScript 声明解析、模拟查询、静态 JSON、HTTP 工厂、生产服务及 SIGTERM 验收通过。
-- Docker：本地 `dmhy-api:local` 构建及非 root 容器运行检查通过，验收容器已停止；未推送。
+- Docker：本机 daemon 未运行，本地 2.1.0 容器验收受阻；发布工作流另将 Docker 运行验收作为发布前置检查，不把本地受阻记录当作通过。远程结果见验证记录。
 - `npm audit`：重构后已知依赖漏洞 **0 项**。
 - 真实上游：2026-11-28 列表、中文分类搜索、分页升序、合法空结果及高级选项检查通过。
+- 真实详情：2026-12-03 单次示例查询通过，1 个文件、2 张图片占位；未加载图片或下载种子。
+- 不存在资源：真实上游返回 HTTP 200 提示页，已按站点/面板/精确提示联合识别并增加离线回归，对外仍为 `TOPIC_NOT_FOUND` / HTTP 404。
 
-本仓库根目录交付本地 tarball（忽略文件，不纳入 Git）：
+本仓库可生成本地 tarball（忽略文件，不纳入 Git）：
 
 ```sh
-npm install /Users/yan/Documents/GitHub/dmhy-get-api-unofficial/dmhy-get-api-unofficial-2.0.0.tgz
+npm install /Users/yan/Documents/GitHub/dmhy-get-api-unofficial/dmhy-get-api-unofficial-2.1.0.tgz
 ```
 
 重新生成：在本仓库执行 `npm pack`。`npm run verify:package` 还会保留独立临时消费者及它验证的 tarball，并在终端输出绝对路径。
 
-本地产物已包含代码审查后的三项修复：并发冷却保护、非阻塞响应体清理、可移除的取消订阅。版本仍为尚未发布的 2.0.0；若已安装此前的本地 tarball，需重新安装更新后的文件。
+2.1.0 保留并发冷却保护、非阻塞响应体清理、可移除的取消订阅。此前安装的 2.0.0 不包含详情 API；需精确升级，或在测试环境安装本次新 tarball，不要继续使用旧文件。
 
-GitHub Actions 已配置，但未推送，所以没有声称远程 CI 已实际运行。没有保留后台服务，也没有修改前端仓库。
+本地 2.1.0 tarball 已包含详情审查后的元数据作用域、容器节点和文件列表识别修复；安装过旧的同版本本地产物时，需要重新安装更新文件，并在节点映射中支持 `container`。
+
+2026-12-03 用户已授权提交、推送、合并 main 并发布 2.1.0；自动发布必须通过 CI 后执行，远程产物需单独核验，不以本地打包成功代替。没有保留后台服务，也没有修改前端仓库。

@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Unofficial DMHY API",
-    "version": "2.0.0",
-    "description": "单实例内存缓存；成功缓存 10 分钟。抓取失败可返回最长 60 分钟旧数据。所有展示字段为纯文本。"
+    "version": "2.1.0",
+    "description": "列表与详情共享单实例内存缓存和上游调度；成功缓存 10 分钟，特定抓取失败可返回自成功抓取起未满 60 分钟的旧数据。简介为受限结构化节点，图片仅占位，不提供图片获取或代理。"
   },
   "paths": {
     "/api/list": {
@@ -49,6 +49,36 @@
             }
           },
           "400": { "$ref": "#/components/responses/Error" },
+          "429": { "$ref": "#/components/responses/Error" },
+          "500": { "$ref": "#/components/responses/Error" },
+          "502": { "$ref": "#/components/responses/Error" },
+          "503": { "$ref": "#/components/responses/Error" },
+          "504": { "$ref": "#/components/responses/Error" }
+        }
+      }
+    },
+    "/api/topic/{slug}": {
+      "get": {
+        "summary": "独立查询单个资源详情，不依赖列表",
+        "description": "slug 为完整资源标识，不含 .html。仅允许一次 URL 编码，不接受查询参数。简介不可作为 HTML 插入；图片没有 URL，消费者只能显示占位。不会下载种子、图片或资源本体。",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "required": true,
+            "description": "例如 732031_Seitokai_ni_mo_Ana_wa_Aru!_08_1080p。编码后的 ! 为 %21，列表返回的编码 slug 可以直接使用，不要再次编码已有的 % 转义。",
+            "schema": { "type": "string", "maxLength": 2048 }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "独立详情及缓存元信息",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/TopicResult" } }
+            }
+          },
+          "400": { "$ref": "#/components/responses/Error" },
+          "404": { "$ref": "#/components/responses/Error" },
           "429": { "$ref": "#/components/responses/Error" },
           "500": { "$ref": "#/components/responses/Error" },
           "502": { "$ref": "#/components/responses/Error" },
@@ -159,6 +189,142 @@
             }
           }
         }
+      },
+      "TopicResult": {
+        "type": "object",
+        "required": ["data", "meta"],
+        "properties": {
+          "data": { "$ref": "#/components/schemas/Topic" },
+          "meta": { "$ref": "#/components/schemas/ListResult/properties/meta" }
+        }
+      },
+      "Topic": {
+        "allOf": [
+          { "$ref": "#/components/schemas/Item" },
+          {
+            "type": "object",
+            "required": ["url", "description", "imagePolicy"],
+            "properties": {
+              "url": {
+                "type": "string",
+                "format": "uri",
+                "pattern": "^https://share\\.dmhy\\.org/topics/view/"
+              },
+              "description": {
+                "type": "array",
+                "description": "纯文本和白名单节点；最多 5000 个输入节点、深度 32、文本 200000 字符。container 映射为 div，paragraph 映射为 p，保留合法块级嵌套。未知容器仅保留安全子节点，主动内容移除。",
+                "items": { "$ref": "#/components/schemas/TopicContentNode" }
+              },
+              "files": {
+                "type": "array",
+                "maxItems": 10000,
+                "description": "缺失表示上游无文件列表；空数组只用于可识别的 ul/ol 空列表或空目录，无法识别的结构返回 PARSE_ERROR，不伪装成零文件。path 仅用于展示，不可用于本地文件操作。尺寸依据上游显示值换算，可能经过上游取舍。",
+                "items": { "$ref": "#/components/schemas/TopicFile" }
+              },
+              "infoHash": {
+                "type": "string",
+                "pattern": "^[a-f0-9]{40}$",
+                "description": "从校验过的 BTIH 提取；magnet 仅包含规范化 xt，不保留 tracker 等参数。"
+              },
+              "torrent": {
+                "type": "object",
+                "required": ["url", "access"],
+                "properties": {
+                  "url": { "type": "string", "pattern": "^https://dl\\.dmhy\\.org/" },
+                  "access": {
+                    "enum": ["members-only", "unknown"],
+                    "description": "仅描述原站标识，不代表已验证可访问，也不代表本服务提供下载。"
+                  }
+                }
+              },
+              "imagePolicy": {
+                "const": "unsupported",
+                "description": "不获取/代理图片，不返回第三方图片 URL；只允许展示占位。"
+              }
+            }
+          }
+        ]
+      },
+      "TopicFile": {
+        "type": "object",
+        "required": ["path", "name"],
+        "properties": {
+          "path": { "type": "string", "maxLength": 4096 },
+          "name": { "type": "string" },
+          "size": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "bytes，无法解析时缺失，已知零字节才为 0"
+          }
+        }
+      },
+      "TopicContentNode": {
+        "oneOf": [
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "text"],
+            "properties": { "type": { "const": "text" }, "text": { "type": "string" } }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type"],
+            "properties": { "type": { "const": "break" } }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "tag", "children"],
+            "properties": {
+              "type": { "const": "element" },
+              "tag": {
+                "enum": [
+                  "paragraph",
+                  "container",
+                  "strong",
+                  "emphasis",
+                  "underline",
+                  "strike",
+                  "blockquote",
+                  "pre",
+                  "code",
+                  "unorderedList",
+                  "orderedList",
+                  "listItem",
+                  "heading"
+                ]
+              },
+              "children": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/TopicContentNode" }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "url", "children"],
+            "properties": {
+              "type": { "const": "link" },
+              "url": { "type": "string", "pattern": "^https?://" },
+              "children": {
+                "type": "array",
+                "items": { "$ref": "#/components/schemas/TopicContentNode" }
+              }
+            }
+          },
+          {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["type", "alt", "status"],
+            "properties": {
+              "type": { "const": "image" },
+              "alt": { "type": "string" },
+              "status": { "const": "unsupported" }
+            }
+          }
+        ]
       },
       "SearchOption": {
         "type": "object",

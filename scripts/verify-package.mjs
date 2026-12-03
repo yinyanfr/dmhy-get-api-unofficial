@@ -32,6 +32,10 @@ writeFileSync(
   readFileSync(join(root, 'test/fixtures/legacy-list.html')),
 );
 writeFileSync(
+  join(directory, 'topic.html'),
+  readFileSync(join(root, 'test/fixtures/topic-single.html')),
+);
+writeFileSync(
   join(directory, 'consumer.mjs'),
   `
 import assert from 'node:assert/strict';
@@ -41,18 +45,32 @@ let calls = 0;
 globalThis.fetch = () => { throw new Error('Import must not fetch'); };
 const listen = Server.prototype.listen;
 Server.prototype.listen = () => { throw new Error('Import must not listen'); };
-const { createDMHYClient, parseDMHYList } = await import('dmhy-get-api-unofficial');
+const { createDMHYClient, parseDMHYList, parseDMHYTopic, normalizeTopicSlug } = await import('dmhy-get-api-unofficial');
 const { createDMHYApp } = await import('dmhy-get-api-unofficial/http');
 Server.prototype.listen = listen;
 const html = readFileSync(new URL('./fixture.html', import.meta.url), 'utf8');
+const topicHTML = readFileSync(new URL('./topic.html', import.meta.url), 'utf8');
+const slug = normalizeTopicSlug('732031_Seitokai_ni_mo_Ana_wa_Aru!_08_1080p');
 assert.equal(parseDMHYList(html).length, 80);
-const client = createDMHYClient({ fetch: async () => {
+assert.equal(parseDMHYTopic(topicHTML, slug).infoHash, '07d385c0c62528212dd10fe3fcf3604049d6fae7');
+const blocks = parseDMHYTopic(
+  '<div class="topic-main"><div class="topic-title"><h3>Example</h3></div><div class="topic-nfo"><div><p>Text</p></div></div></div>',
+  slug,
+).description;
+assert.equal(blocks[0].tag, 'container');
+assert.equal(blocks[0].children[0].tag, 'paragraph');
+const client = createDMHYClient({ minIntervalMs: 0, fetch: async (url) => {
   calls++;
-  return new Response(html, {headers:{'content-type':'text/html'}});
+  return new Response(String(url).includes('/topics/view/') ? topicHTML : html, {headers:{'content-type':'text/html'}});
 }});
 assert.equal((await client.getList()).data.length, 80);
 assert.equal((await client.getList()).meta.cache, 'hit');
 assert.equal(calls, 1);
+const topic = await client.getTopic(slug);
+assert.equal(topic.data.imagePolicy, 'unsupported');
+assert.equal(topic.data.files.length, 1);
+assert.equal((await client.getTopic(slug)).meta.cache, 'hit');
+assert.equal(calls, 2);
 assert.ok((await client.getOptions()).data.groups.length);
 assert.equal(typeof createDMHYApp({client}), 'function');
 await client.close();
@@ -63,16 +81,30 @@ console.log(run(process.execPath, ['consumer.mjs']));
 writeFileSync(
   join(directory, 'consumer.ts'),
   `
-import { createDMHYClient, type DMHYClient, type DMHYItem, type ListResult } from 'dmhy-get-api-unofficial';
+import { createDMHYClient, type DMHYClient, type DMHYItem, type ListResult, type TopicResult, type TopicContentNode, type DMHYTopic } from 'dmhy-get-api-unofficial';
 import { createDMHYApp, type AppOptions } from 'dmhy-get-api-unofficial/http';
 const client: DMHYClient = createDMHYClient();
 const config: AppOptions = { client };
+const container: TopicContentNode = { type: 'element', tag: 'container', children: [] };
+void container;
 createDMHYApp(config);
 async function query(): Promise<DMHYItem[]> {
   const result: ListResult = await client.getList({ keyword: '动画' });
   return result.data;
 }
 void query;
+async function topic(): Promise<DMHYTopic> {
+  const result: TopicResult = await client.getTopic('123_example', { signal: new AbortController().signal });
+  const content: TopicContentNode[] = result.data.description;
+  for (const node of content) {
+    if (node.type === 'image') {
+      const unsupported: 'unsupported' = node.status;
+      console.log(unsupported, node.alt);
+    }
+  }
+  return result.data;
+}
+void topic;
 `,
 );
 console.log(
@@ -123,6 +155,7 @@ try {
     ['/swagger', 200],
     ['/swagger/assets/swagger-ui.css', 200],
     ['/missing', 404],
+    ['/api/topic/invalid', 400],
   ]) {
     const response = await fetch('http://127.0.0.1:' + port + path);
     if (response.status !== expected) throw new Error('Packed service failed: ' + path);

@@ -64,6 +64,53 @@ export interface ListResult {
   meta: ListMeta;
 }
 
+export type TopicContentTag =
+  | 'paragraph'
+  | 'container'
+  | 'strong'
+  | 'emphasis'
+  | 'underline'
+  | 'strike'
+  | 'blockquote'
+  | 'pre'
+  | 'code'
+  | 'unorderedList'
+  | 'orderedList'
+  | 'listItem'
+  | 'heading';
+
+/** Render as text/components, never as raw HTML. Images deliberately have no URL. */
+export type TopicContentNode =
+  | { type: 'text'; text: string }
+  | { type: 'break' }
+  | { type: 'element'; tag: TopicContentTag; children: TopicContentNode[] }
+  | { type: 'link'; url: string; children: TopicContentNode[] }
+  | { type: 'image'; alt: string; status: 'unsupported' };
+
+export interface TopicFile {
+  /** Display-only upstream relative path; never use it as a local filesystem path. */
+  path: string;
+  name: string;
+  size?: number;
+}
+
+export interface DMHYTopic extends DMHYItem {
+  /** Fixed-origin canonical URL, with the complete encoded slug. */
+  url: string;
+  description: TopicContentNode[];
+  /** Absent if missing; [] only for a recognized empty list. Invalid markup throws. */
+  files?: TopicFile[];
+  /** Lowercase 40-character hexadecimal BTIH, when a valid magnet is available. */
+  infoHash?: string;
+  torrent?: { url: string; access: 'members-only' | 'unknown' };
+  imagePolicy: 'unsupported';
+}
+
+export interface TopicResult {
+  data: DMHYTopic;
+  meta: ListMeta;
+}
+
 export interface OptionsResult {
   data: SearchOptions;
   meta: { source: 'static'; snapshot: string };
@@ -75,6 +122,7 @@ export interface CallOptions {
 
 export interface DMHYClient {
   getList(query?: DMHYQuery, options?: CallOptions): Promise<ListResult>;
+  getTopic(slug: string, options?: CallOptions): Promise<TopicResult>;
   getOptions(): Promise<OptionsResult>;
   close(): Promise<void>;
 }

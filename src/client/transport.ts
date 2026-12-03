@@ -1,5 +1,6 @@
 import { abortError, DMHYError } from '../errors.js';
 import type { NormalizedQuery } from '../types.js';
+import { topicURL } from '../topic.js';
 
 export const UPSTREAM_ORIGIN = 'https://share.dmhy.org';
 
@@ -24,6 +25,9 @@ export interface TransportOptions {
   now: () => number;
 }
 
+export type UpstreamRequest =
+  { kind: 'list'; query: NormalizedQuery } | { kind: 'topic'; slug: string };
+
 export function upstreamURL(query: NormalizedQuery): URL {
   const url = new URL('/topics/list', UPSTREAM_ORIGIN);
   for (const [key, value] of Object.entries(query)) url.searchParams.set(key, String(value));
@@ -31,11 +35,12 @@ export function upstreamURL(query: NormalizedQuery): URL {
 }
 
 export async function fetchHTML(
-  query: NormalizedQuery,
+  request: UpstreamRequest,
   signal: AbortSignal,
   options: TransportOptions,
 ): Promise<string> {
-  let url = upstreamURL(query);
+  let url = request.kind === 'list' ? upstreamURL(request.query) : topicURL(request.slug);
+  const originalPath = url.pathname;
   try {
     for (let redirects = 0; redirects <= 3; redirects++) {
       const response = await withSignal(
@@ -45,7 +50,7 @@ export async function fetchHTML(
           headers: {
             accept: 'text/html',
             'user-agent':
-              'dmhy-get-api-unofficial/2.0 (+https://github.com/yinyanfr/dmhy-get-api-unofficial)',
+              'dmhy-get-api-unofficial/2.1 (+https://github.com/yinyanfr/dmhy-get-api-unofficial)',
           },
         }),
         signal,
@@ -58,10 +63,15 @@ export async function fetchHTML(
         if (url.origin !== UPSTREAM_ORIGIN || url.username || url.password) {
           throw new DMHYError('UPSTREAM_BLOCKED', '上游重定向目标不被允许');
         }
+        // A topic request must not silently turn into a login page or another resource.
+        if (request.kind === 'topic' && (url.pathname !== originalPath || url.search || url.hash))
+          throw new DMHYError('UPSTREAM_BLOCKED', '上游详情重定向目标不被允许');
         continue;
       }
       if (!response.ok) {
         cancelBody(response.body);
+        if (request.kind === 'topic' && [404, 410].includes(response.status))
+          throw new DMHYError('TOPIC_NOT_FOUND', '资源不存在', undefined, response.status);
         const raw = response.headers.get('retry-after');
         const retryAfter = raw
           ? /^\d+$/.test(raw)
@@ -69,7 +79,9 @@ export async function fetchHTML(
             : Math.max(0, Date.parse(raw) - options.now())
           : undefined;
         throw new DMHYError(
-          response.status === 403 ? 'UPSTREAM_BLOCKED' : 'UPSTREAM_STATUS',
+          response.status === 403 || (request.kind === 'topic' && response.status === 401)
+            ? 'UPSTREAM_BLOCKED'
+            : 'UPSTREAM_STATUS',
           '上游返回异常状态',
           Number.isFinite(retryAfter) ? retryAfter : undefined,
           response.status,

@@ -1,6 +1,6 @@
 {
   "name": "dmhy-get-api-unofficial",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "A bounded, cache-aware DMHY scraper library and standalone HTTP service",
   "type": "module",
   "main": "./dist/index.js",
@@ -61,6 +61,7 @@
     "@types/cors": "^2.8.19",
     "@types/node": "^24.10.0",
     "@types/supertest": "^6.0.3",
+    "domhandler": "^5.0.3",
     "eslint": "^10.0.0",
     "prettier": "^3.6.2",
     "supertest": "^7.1.4",
