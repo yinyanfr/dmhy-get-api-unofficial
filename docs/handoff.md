@@ -3,7 +3,7 @@
 ## 版本与入口
 
 - 包名：`dmhy-get-api-unofficial`。
-- 版本：**2.1.0**，Node **24.x**，ESM。
+- 版本：**2.1.1**，Node **24.x**，ESM；Issue #2 修复的远程发布状态见 [validation.md](validation.md)。
 - 详情能力已从 `feat/topic-details` 合并 main；2.1.0 已于 2026-12-03 发布至 npm、GHCR 和 [GitHub Release](https://github.com/yinyanfr/dmhy-get-api-unofficial/releases/tag/v2.1.0)，发布提交为 `31ae743`。完整验收记录见 [validation.md](validation.md)。
 - 核心入口：`dmhy-get-api-unofficial`。
 - HTTP 工厂入口：`dmhy-get-api-unofficial/http`。
@@ -14,9 +14,9 @@
 正式版本从 npm 安装；本地开发可通过 `npm pack` 生成的 tarball 安装：
 
 ```sh
-npm install dmhy-get-api-unofficial@2.1.0
+npm install dmhy-get-api-unofficial@2.1.1
 # 或本地产物：
-# npm install /absolute/path/dmhy-get-api-unofficial-2.1.0.tgz
+# npm install /absolute/path/dmhy-get-api-unofficial-2.1.1.tgz
 ```
 
 前端只在 Node 服务端创建并复用一个客户端：
@@ -38,6 +38,8 @@ const topic = await dmhy.getTopic('732031_Seitokai_ni_mo_Ana_wa_Aru!_08_1080p');
 独立详情 HTTP 为 `GET /api/topic/:slug`。返回结构化简介、文件路径及大小、规范化磁力/BTIH 和可选的会员种子链接。**图片仅占位、不返回第三方 URL、不支持代理**；消费者不能让浏览器自行访问图床。完整接入和安全契约见 [topic.md](topic.md)。本库不实现前端页面路由。
 
 简介渲染须区分 `container → div` 和 `paragraph → p`，避免 SSR 无效嵌套。正文里的 CSS 类不参与正式元数据提取；文件列表存在但结构未知时返回解析错误，不当作零文件。
+
+2.1.1 兼容缺名文件列表：任一文件或目录缺名时省略整个 `files`，返回 `filesUnavailableReason: "missing-name"`；其余详情可正常展示。可显示“文件信息不完整”，不要显示“零文件”或猜测名称。未知结构和超限仍报错，大小不单独返回，访问和缓存边界不变。
 
 无需额外部署爬虫 HTTP 服务。不要从浏览器直接调用库，不要在每次请求创建实例。宿主仍需在对外接口实现访客限流和输入边界；库的上游保护不等于访客限流。
 
@@ -66,13 +68,13 @@ const topic = await dmhy.getTopic('732031_Seitokai_ni_mo_Ana_wa_Aru!_08_1080p');
 - 真实上游：2026-11-28 列表、中文分类搜索、分页升序、合法空结果及高级选项检查通过。
 - 真实详情：2026-12-03 单次示例查询通过，1 个文件、2 张图片占位；未加载图片或下载种子。
 - 不存在资源：真实上游返回 HTTP 200 提示页，已按站点/面板/精确提示联合识别并增加离线回归，对外仍为 `TOPIC_NOT_FOUND` / HTTP 404。
-- 远程发布工作流通过；npm `latest` 为 2.1.0，包含 provenance。公开 npm 安装、模拟详情/缓存/容器节点验证通过，Release 附件与 npm tarball 的 SHA-512 integrity 一致。
-- GHCR `2.1.0`、`v2.1.0`、`latest` 已确认含 amd64/arm64，index digest 为 `sha256:bc055ac36ab9bf2eef088d15fb2f99057786c7aa1ed7c960f3f55aa3e6bc7136`；没有声称本机双架构运行验收。
+- 2.1.0 历史发布验收：npm 当时的 `latest` 为 2.1.0，包含 provenance。公开 npm 安装、模拟详情/缓存/容器节点验证通过，Release 附件与 npm tarball 的 SHA-512 integrity 一致。
+- 2.1.0 历史镜像验收：GHCR `2.1.0`、`v2.1.0` 及当时的 `latest` 已确认含 amd64/arm64，index digest 为 `sha256:bc055ac36ab9bf2eef088d15fb2f99057786c7aa1ed7c960f3f55aa3e6bc7136`；没有声称本机双架构运行验收。
 
 本仓库可生成本地 tarball（忽略文件，不纳入 Git）：
 
 ```sh
-npm install /Users/yan/Documents/GitHub/dmhy-get-api-unofficial/dmhy-get-api-unofficial-2.1.0.tgz
+npm install /Users/yan/Documents/GitHub/dmhy-get-api-unofficial/dmhy-get-api-unofficial-2.1.1.tgz
 ```
 
 重新生成：在本仓库执行 `npm pack`。`npm run verify:package` 还会保留独立临时消费者及它验证的 tarball，并在终端输出绝对路径。
@@ -81,4 +83,4 @@ npm install /Users/yan/Documents/GitHub/dmhy-get-api-unofficial/dmhy-get-api-uno
 
 本地 2.1.0 tarball 已包含详情审查后的元数据作用域、容器节点和文件列表识别修复；安装过旧的同版本本地产物时，需要重新安装更新文件，并在节点映射中支持 `container`。
 
-2026-12-03 已按用户授权完成提交、推送、合并 main 和 2.1.0 发布，远程产物已单独核验。没有保留后台服务，也没有修改前端仓库；Issue #1 未自动关闭。
+2026-12-03 已按用户授权完成 2.1.0 发布及 Issue #1 回复关闭。2.1.1 修复在独立分支完成，用户已授权提交、推送和发布；远程验收另记。没有修改前端仓库。

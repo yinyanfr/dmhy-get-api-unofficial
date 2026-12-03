@@ -98,8 +98,10 @@ export interface DMHYTopic extends DMHYItem {
   /** Fixed-origin canonical URL, with the complete encoded slug. */
   url: string;
   description: TopicContentNode[];
-  /** Absent if missing; [] only for a recognized empty list. Invalid markup throws. */
+  /** Absent if missing or names are incomplete; [] only for a recognized empty list. */
   files?: TopicFile[];
+  /** The entire list is omitted if any file/directory name is missing. Invalid markup still throws. */
+  filesUnavailableReason?: 'missing-name';
   /** Lowercase 40-character hexadecimal BTIH, when a valid magnet is available. */
   infoHash?: string;
   torrent?: { url: string; access: 'members-only' | 'unknown' };

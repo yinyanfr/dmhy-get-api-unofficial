@@ -123,6 +123,27 @@ it('validates environment rather than silently accepting unsafe values', () => {
 });
 
 const topicSlug = '732031_Seitokai_ni_mo_Ana_wa_Aru%21_08_1080p';
+it('returns HTTP 200 with a missing-name reason and no files for an incomplete file list', async () => {
+  const html = readFileSync(
+    new URL('./fixtures/topic-missing-file-name.html', import.meta.url),
+    'utf8',
+  );
+  const { app } = topicSetup(200, html);
+  const first = await request(app).get(`/api/topic/${topicSlug}`).expect(200);
+  expect(first.body.data.filesUnavailableReason).toBe('missing-name');
+  expect(first.body.data).not.toHaveProperty('files');
+  expect(first.body.data.title).toBe('有效的资源标题');
+  expect(first.body.data.description).toHaveLength(1);
+  expect(first.body.data.magnet).toBeDefined();
+  const cached = await request(app).get(`/api/topic/${topicSlug}`).expect(200);
+  expect(cached.body.meta.cache).toBe('hit');
+  expect(cached.body.data).toEqual(first.body.data);
+  const doc = (await request(app).get('/api/doc').expect(200)).body;
+  expect(doc.components.schemas.Topic.allOf[1].properties.filesUnavailableReason.enum).toEqual([
+    'missing-name',
+  ]);
+});
+
 function topicSetup(status = 200, body?: string) {
   const topicHTML = readFileSync(new URL('./fixtures/topic-single.html', import.meta.url), 'utf8');
   const fetch = vi.fn(async () => response(body ?? topicHTML, status));

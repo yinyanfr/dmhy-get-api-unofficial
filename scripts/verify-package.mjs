@@ -59,6 +59,12 @@ const blocks = parseDMHYTopic(
 ).description;
 assert.equal(blocks[0].tag, 'container');
 assert.equal(blocks[0].children[0].tag, 'paragraph');
+const missingName = parseDMHYTopic(
+  '<div class="topic-main"><div class="topic-title"><h3>Example</h3></div><div class="topic-nfo">Text</div><div class="resource-detail"><div class="file_list"><ul><li><img alt="not-a-name"><span class="bt_file_size">1GB</span></li></ul></div></div></div>',
+  slug,
+);
+assert.equal(missingName.files, undefined);
+assert.equal(missingName.filesUnavailableReason, 'missing-name');
 const client = createDMHYClient({ minIntervalMs: 0, fetch: async (url) => {
   calls++;
   return new Response(String(url).includes('/topics/view/') ? topicHTML : html, {headers:{'content-type':'text/html'}});
@@ -96,6 +102,8 @@ void query;
 async function topic(): Promise<DMHYTopic> {
   const result: TopicResult = await client.getTopic('123_example', { signal: new AbortController().signal });
   const content: TopicContentNode[] = result.data.description;
+  const reason: 'missing-name' | undefined = result.data.filesUnavailableReason;
+  console.log(reason);
   for (const node of content) {
     if (node.type === 'image') {
       const unsupported: 'unsupported' = node.status;

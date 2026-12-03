@@ -218,8 +218,13 @@
               "files": {
                 "type": "array",
                 "maxItems": 10000,
-                "description": "缺失表示上游无文件列表；空数组只用于可识别的 ul/ol 空列表或空目录，无法识别的结构返回 PARSE_ERROR，不伪装成零文件。path 仅用于展示，不可用于本地文件操作。尺寸依据上游显示值换算，可能经过上游取舍。",
+                "description": "上游无文件列表或任一文件/目录名称缺失时省略；后者同时返回 filesUnavailableReason。空数组只用于可识别的 ul/ol 空列表或有名称的空目录，无法识别的结构返回 PARSE_ERROR，不伪装成零文件。path 仅用于展示，不可用于本地文件操作。尺寸依据上游显示值换算，可能经过上游取舍。",
                 "items": { "$ref": "#/components/schemas/TopicFile" }
+              },
+              "filesUnavailableReason": {
+                "type": "string",
+                "enum": ["missing-name"],
+                "description": "可识别列表中至少一个文件或目录缺少名称，整个 files 省略（不返回部分列表、不伪造名称或零文件）。其余详情仍可用；未知结构和解析超限仍报错。"
               },
               "infoHash": {
                 "type": "string",

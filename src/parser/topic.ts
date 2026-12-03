@@ -103,9 +103,12 @@ function description($: CheerioAPI, nodes: AnyNode[], base: URL): TopicContentNo
   return nodes.flatMap((node) => walk(node, 0));
 }
 
-function files($: CheerioAPI, detail: Cheerio<Element>): TopicFile[] | undefined {
+function files(
+  $: CheerioAPI,
+  detail: Cheerio<Element>,
+): Pick<DMHYTopic, 'files' | 'filesUnavailableReason'> {
   const container = detail.find('.file_list');
-  if (!container.length) return undefined;
+  if (!container.length) return {};
   if (container.length !== 1) throw failure();
   // Absence, a recognized empty list, and an unrecognized/error panel are
   // different states. Never turn arbitrary non-list markup into files: [].
@@ -130,6 +133,14 @@ function files($: CheerioAPI, detail: Cheerio<Element>): TopicFile[] | undefined
     }
   }
   visitList(roots[0]!, 0);
+  const recognizedRows = new Set(rows);
+  if (
+    container
+      .find('li')
+      .toArray()
+      .some((row) => !recognizedRows.has(row))
+  )
+    throw failure();
   const labels = new Map<AnyNode, string>();
   let visited = 0;
   let totalLength = 0;
@@ -158,7 +169,15 @@ function files($: CheerioAPI, detail: Cheerio<Element>): TopicFile[] | undefined
     labels.set(row, value);
     return value;
   }
-  return rows
+  // Validate every label, including empty directories, before deciding whether
+  // the list is usable. A missing name must not hide invalid markup or limits.
+  let missingName = false;
+  for (const row of rows) {
+    const value = label(row).replace(/\/$/, '');
+    if (!value) missingName = true;
+    if (value.length > TOPIC_LIMITS.filePathLength || /\p{Cc}/u.test(value)) throw failure();
+  }
+  const parsed: TopicFile[] = rows
     .map((row) => {
       if ($(row).children('ul, ol').length) return undefined;
       // Only direct nested lists have an unambiguous directory contract.
@@ -172,13 +191,13 @@ function files($: CheerioAPI, detail: Cheerio<Element>): TopicFile[] | undefined
       );
       totalLength += path.length;
       if (totalLength > TOPIC_LIMITS.fileTextLength) throw failure();
-      if (!path || path.length > TOPIC_LIMITS.filePathLength || /\p{Cc}/u.test(path))
-        throw failure();
+      if (path.length > TOPIC_LIMITS.filePathLength || /\p{Cc}/u.test(path)) throw failure();
       const name = path.split('/').at(-1)!;
-      if (!name) throw failure();
+      if (!name && label(row)) throw failure();
       return { path, name, size };
     })
     .filter((file) => file !== undefined);
+  return missingName ? { filesUnavailableReason: 'missing-name' } : { files: parsed };
 }
 
 export function parseDMHYTopic(html: string, slug: string, options: ParserOptions = {}): DMHYTopic {
@@ -296,7 +315,7 @@ export function parseDMHYTopic(html: string, slug: string, options: ParserOption
     size: sizeNode ? parseSize($(sizeNode).find('span').first().text()) : undefined,
     ...magnets[0],
     description: description($, nfo.contents().toArray(), url),
-    files: files($, detail),
+    ...files($, detail),
     torrent: torrentURL
       ? {
           url: torrentURL.href,

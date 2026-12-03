@@ -44,6 +44,23 @@ it('rejects invalid slugs and pre-canceled calls without fetching', async () => 
   expect(fetch).not.toHaveBeenCalled();
 });
 
+it('caches usable details with an explicit missing-name reason rather than an empty file list', async () => {
+  const html = readFileSync(
+    new URL('./fixtures/topic-missing-file-name.html', import.meta.url),
+    'utf8',
+  );
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => response(html));
+  const c = client({ fetch });
+  const first = await c.getTopic(slug);
+  expect(first.meta.cache).toBe('miss');
+  expect(first.data.files).toBeUndefined();
+  expect(first.data.filesUnavailableReason).toBe('missing-name');
+  const cached = await c.getTopic(slug);
+  expect(cached.meta.cache).toBe('hit');
+  expect(cached.data).toEqual(first.data);
+  expect(fetch).toHaveBeenCalledOnce();
+});
+
 it('shares concurrency, queue size and per-key waiter limits between lists and topics', async () => {
   let release!: (value: Response) => void;
   const fetch = vi

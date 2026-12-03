@@ -212,6 +212,68 @@ it('distinguishes a missing file list from an explicitly empty list', () => {
   expect(parse($.html()).files).toEqual([]);
 });
 
+it('preserves valid details when a recognized file row has no name, without using icon alt', () => {
+  const data = parse(fixture('topic-missing-file-name.html'));
+  expect(data.files).toBeUndefined();
+  expect(data.filesUnavailableReason).toBe('missing-name');
+  expect(data.title).toBe('有效的资源标题');
+  expect(data.description).toHaveLength(1);
+  expect(data.magnet).toBe(parse().magnet);
+  expect(data.torrent).toEqual(parse().torrent);
+  expect(JSON.stringify(data)).not.toContain('not-a-file-name');
+});
+
+it.each([
+  '<li>ok.txt</li><li><span class="bt_file_size">1GB</span></li>',
+  '<li></li><li><img alt="fake.txt"><span class="bt_file_size">0 B</span></li>',
+  '<li>dir<ul><li></li><li>ok.txt</li></ul></li>',
+  '<li><ul><li>ok.txt</li></ul></li>',
+  '<li><ul></ul></li>',
+])('omits the entire file list when any file or directory name is missing: %s', (rows) => {
+  const $ = load(single);
+  $('.file_list').html(`<ul>${rows}</ul>`);
+  expect(parse($.html())).toMatchObject({ filesUnavailableReason: 'missing-name' });
+  expect(parse($.html()).files).toBeUndefined();
+});
+
+it.each([
+  '<li></li><p>unknown structure</p>',
+  '<li></li><li><div><ul><li>ambiguous.txt</li></ul></div></li>',
+  '<li></li><li>dir<ul><li>ok.txt</li></ul><div><ul><li>hidden.txt</li></ul></div></li>',
+  '<li></li><li>' + 'x'.repeat(TOPIC_LIMITS.filePathLength + 1) + '</li>',
+  '<li></li><li>bad\u0001name</li>',
+  '<li></li><li>invalid-file/</li>',
+  '<li></li>'.repeat(TOPIC_LIMITS.files + 1),
+  '<li></li><li>' + '<span>'.repeat(40) + 'x' + '</span>'.repeat(40) + '</li>',
+  '<li></li>' + '<li>dir<ul>'.repeat(40) + '<li>x</li>' + '</ul></li>'.repeat(40),
+])('does not let a missing name hide invalid structure or budget violations', (rows) => {
+  const $ = load(single);
+  $('.file_list').html(`<ul>${rows}</ul>`);
+  expect(() => parse($.html())).toThrow(expect.objectContaining({ code: 'PARSE_ERROR' }));
+});
+
+it('still enforces label node and text budgets after finding a missing name', () => {
+  for (const rows of [
+    '<li></li><li>' + '<span></span>'.repeat(TOPIC_LIMITS.fileNodes + 1) + '</li>',
+    '<li></li><li>' + 'x'.repeat(TOPIC_LIMITS.fileTextLength + 1) + '</li>',
+    '<li></li>' + `<li>${'x'.repeat(4000)}</li>`.repeat(300),
+  ]) {
+    const $ = load(single);
+    $('.file_list').html(`<ul>${rows}</ul>`);
+    expect(() => parse($.html())).toThrow(expect.objectContaining({ code: 'PARSE_ERROR' }));
+  }
+});
+
+it('only marks missing names, not absent, empty or complete file lists', () => {
+  const $ = load(single);
+  expect(parse().filesUnavailableReason).toBeUndefined();
+  expect(parse(tree).filesUnavailableReason).toBeUndefined();
+  $('.file_list').html('<ul></ul>');
+  expect(parse($.html()).filesUnavailableReason).toBeUndefined();
+  $('.file_list').remove();
+  expect(parse($.html()).filesUnavailableReason).toBeUndefined();
+});
+
 it.each([
   '<p>File listing temporarily unavailable</p>',
   '<table><tbody><tr><td>file.txt</td></tr></tbody></table>',

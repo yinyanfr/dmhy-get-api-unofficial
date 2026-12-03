@@ -2,7 +2,7 @@
 
 动漫花园非官方爬虫：**可嵌入的 Node npm 库 + 独立 HTTP API**。两个入口使用同一套缓存、限速和解析逻辑。
 
-要求 Node **24.x**，npm，ESM。**2.1.0** 新增独立资源详情查询，兼容 2.0.0 列表与选项接口。版本说明见 [CHANGELOG](CHANGELOG.md)，发布产物见 [GitHub Releases](https://github.com/yinyanfr/dmhy-get-api-unofficial/releases)。
+要求 Node **24.x**，npm，ESM。**2.1.1** 修复详情文件列表缺名导致整页失败的问题；2.1.0 新增的独立详情能力及 2.0.0 列表与选项接口保持兼容。版本说明见 [CHANGELOG](CHANGELOG.md)，发布产物见 [GitHub Releases](https://github.com/yinyanfr/dmhy-get-api-unofficial/releases)。
 
 ## 开发与运行
 
@@ -28,10 +28,10 @@ npm start
 ## 作为库使用
 
 ```sh
-npm install dmhy-get-api-unofficial@2.1.0
+npm install dmhy-get-api-unofficial@2.1.1
 ```
 
-本地验证也可先 `npm pack`，再在消费者项目中 `npm install /absolute/path/dmhy-get-api-unofficial-2.1.0.tgz`。从早期本地 2.1.0 tarball 升级时，请重新安装正式产物；简介渲染须支持 `container → div`，图片仍只显示占位，详见 [详情契约](docs/topic.md)。
+本地验证也可先 `npm pack`，再在消费者项目中 `npm install /absolute/path/dmhy-get-api-unofficial-2.1.1.tgz`。缺名时 `files` 省略并返回 `filesUnavailableReason: "missing-name"`，不要显示为零文件；简介渲染须支持 `container → div`，图片仍只显示占位，详见 [详情契约](docs/topic.md)。
 
 ```ts
 import { createDMHYClient } from 'dmhy-get-api-unofficial';
