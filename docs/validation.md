@@ -5,7 +5,7 @@
 ## 2.1.0 详情能力
 
 - 本轮 **203 项离线测试通过**（2.0.0 的 102 项保持通过，新增 101 项）；`npm ci`、typecheck、ESLint、Prettier、生产构建及独立 tarball 的 Node/严格类型/模拟详情/HTTP 工厂/生产服务退出验收通过。`npm audit` 为 0 项已知漏洞。
-- Docker 验收已尝试，但本机 Docker daemon 未运行（`~/.docker/run/docker.sock` 不存在），尚未构建或启动验收容器，**不能算通过**。启动 Docker 后需补跑 `npm run verify:docker`；本轮不声称双架构镜像或远程发布已验证。
+- 本机 Docker daemon 未运行（`~/.docker/run/docker.sock` 不存在），本地容器验收受阻；远程分支 [CI #47088529085](https://github.com/yinyanfr/dmhy-get-api-unofficial/actions/runs/47088529085) 已通过全部检查，包括 `npm run verify:docker` 的非 root 运行、本地健康/选项/文档、非法详情参数和 404 验收。该检查不访问真实上游，不等于双架构镜像或 npm 已发布。
 - 新增示例单文件结构缩减 fixture、合成嵌套目录 fixture，并启用历史多文件详情样本；覆盖结构化简介、无组/缺字段、大小/时间、Base32/hex BTIH 一致性、种子访问标识及恶意内容。
 - 覆盖 slug 特殊字符、一次编码、非法/双重编码及长度；必要页面结构、不存在/拦截页面和解析资源预算。
 - 验证列表/详情共享调度器、启动间隔、队列/等待者、LRU/字节总预算及冷却，另覆盖同键合并、返回值隔离、取消/HTTP 断开、关闭、总期限和有限旧数据降级。

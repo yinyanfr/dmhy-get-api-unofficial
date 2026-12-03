@@ -61,7 +61,7 @@ const topic = await dmhy.getTopic('732031_Seitokai_ni_mo_Ana_wa_Aru!_08_1080p');
 
 - 2.1.0：**203 项离线测试通过**，类型/lint/格式及独立包验收通过；完整范围见 [validation.md](validation.md)。
 - 独立 tarball 安装、Node 导入、严格 TypeScript 声明解析、模拟查询、静态 JSON、HTTP 工厂、生产服务及 SIGTERM 验收通过。
-- Docker：本机 daemon 未运行，本地 2.1.0 容器验收受阻；发布工作流另将 Docker 运行验收作为发布前置检查，不把本地受阻记录当作通过。远程结果见验证记录。
+- Docker：本机 daemon 未运行，本地验收受阻；远程分支 CI 已通过 Docker 非 root 运行及接口验收。发布工作流还会重新执行完整检查；远程记录见 [validation.md](validation.md)。
 - `npm audit`：重构后已知依赖漏洞 **0 项**。
 - 真实上游：2026-11-28 列表、中文分类搜索、分页升序、合法空结果及高级选项检查通过。
 - 真实详情：2026-12-03 单次示例查询通过，1 个文件、2 张图片占位；未加载图片或下载种子。
