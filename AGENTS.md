@@ -1,6 +1,6 @@
 # 项目目标与交接
 
-- 本仓库已完成 2.0.0 重构，2.1.0 在 `feat/topic-details` 分支增加详情能力；公开前端位于 `/Users/yan/Documents/GitHub/dmhy-modern-ui`，不越界修改前端仓库。
+- 本仓库已完成 2.0.0 重构，2.1.0 详情能力已合并 main 并发布；公开前端位于 `/Users/yan/Documents/GitHub/dmhy-modern-ui`，不越界修改前端仓库。
 - 同时提供「独立爬虫 HTTP 服务」和「全栈应用服务端直接引用的 npm 库」；前端不必另部署爬虫服务。
 - `comic-dl` 是另一个项目，不迁入下载、书架或插件功能。
 - 实施进度见 `plan.md`，详细接口、部署、验证与交接见 `docs/`。

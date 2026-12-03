@@ -27,6 +27,18 @@
 
 此轮审查修复只使用本地 fixtures 和模拟 fetch，没有新增真实上游请求。
 
+### 2.1.0 远程发布验收
+
+2026-12-03 已合并并推送 main，[发布工作流 #47088838252](https://github.com/yinyanfr/dmhy-get-api-unofficial/actions/runs/47088838252) 全部通过，包含完整离线检查、独立包消费与 Docker 运行验收。
+
+- 发布提交及 `v2.1.0` 标签：`31ae743871d012100993f5d8d2c820d7bd618a08`。
+- npm 已发布 `dmhy-get-api-unofficial@2.1.0`，`latest` 指向 2.1.0；registry 提供 SLSA provenance attestation。
+- [GitHub Release v2.1.0](https://github.com/yinyanfr/dmhy-get-api-unofficial/releases/tag/v2.1.0) 于 `2026-12-03T10:47:15Z` 发布，包含完整版本 CHANGELOG 正文及 tarball。实际下载 npm tarball 和 Release 附件，两者均匹配 registry 的 SHA-512 integrity：`sha512-cmgF+JFHw6bXT56b1SM2e3Vsu4cMYm52Skjy6OmsXK5a5TDYRNpXxPJJ6f6OfbMTXaF4bIgjhL1j450MerMSQQ==`。
+- GHCR 的 `2.1.0`、`v2.1.0`、`latest` 均指向同一 OCI index：`sha256:bc055ac36ab9bf2eef088d15fb2f99057786c7aa1ed7c960f3f55aa3e6bc7136`。远程 manifest 确认包含 `linux/amd64` 与 `linux/arm64`；未在本机分别运行两种架构。
+- 在独立临时消费者从公开 npm registry 安装精确版本，验证 Node 导入、独立详情查询、缓存命中及 `container` 节点。查询使用本地 fixture 与模拟 fetch，没有新增真实上游请求。
+
+发布后的记录更新不修改版本号、发布标签或不可变产物，也不重新发布 npm。工作流有 action 内置 Node 20 弃用提示（runner 已强制 Node 24），不影响本次验收；action 主版本升级留待独立维护。
+
 ## 旧版本基线
 
 环境 Node v24.14.1、npm 11.16.0：

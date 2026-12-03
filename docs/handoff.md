@@ -4,7 +4,7 @@
 
 - 包名：`dmhy-get-api-unofficial`。
 - 版本：**2.1.0**，Node **24.x**，ESM。
-- 详情能力在 `feat/topic-details` 分支开发，合并到 main 的版本变更触发发布工作流。发布产物与状态以 [GitHub Release](https://github.com/yinyanfr/dmhy-get-api-unofficial/releases/tag/v2.1.0)、npm registry 和 [Actions](https://github.com/yinyanfr/dmhy-get-api-unofficial/actions/workflows/publish-npm.yml) 为准；验收记录见 [validation.md](validation.md)。
+- 详情能力已从 `feat/topic-details` 合并 main；2.1.0 已于 2026-12-03 发布至 npm、GHCR 和 [GitHub Release](https://github.com/yinyanfr/dmhy-get-api-unofficial/releases/tag/v2.1.0)，发布提交为 `31ae743`。完整验收记录见 [validation.md](validation.md)。
 - 核心入口：`dmhy-get-api-unofficial`。
 - HTTP 工厂入口：`dmhy-get-api-unofficial/http`。
 - 前端仓库 `/Users/yan/Documents/GitHub/dmhy-modern-ui` 未修改。
@@ -66,6 +66,8 @@ const topic = await dmhy.getTopic('732031_Seitokai_ni_mo_Ana_wa_Aru!_08_1080p');
 - 真实上游：2026-11-28 列表、中文分类搜索、分页升序、合法空结果及高级选项检查通过。
 - 真实详情：2026-12-03 单次示例查询通过，1 个文件、2 张图片占位；未加载图片或下载种子。
 - 不存在资源：真实上游返回 HTTP 200 提示页，已按站点/面板/精确提示联合识别并增加离线回归，对外仍为 `TOPIC_NOT_FOUND` / HTTP 404。
+- 远程发布工作流通过；npm `latest` 为 2.1.0，包含 provenance。公开 npm 安装、模拟详情/缓存/容器节点验证通过，Release 附件与 npm tarball 的 SHA-512 integrity 一致。
+- GHCR `2.1.0`、`v2.1.0`、`latest` 已确认含 amd64/arm64，index digest 为 `sha256:bc055ac36ab9bf2eef088d15fb2f99057786c7aa1ed7c960f3f55aa3e6bc7136`；没有声称本机双架构运行验收。
 
 本仓库可生成本地 tarball（忽略文件，不纳入 Git）：
 
@@ -79,4 +81,4 @@ npm install /Users/yan/Documents/GitHub/dmhy-get-api-unofficial/dmhy-get-api-uno
 
 本地 2.1.0 tarball 已包含详情审查后的元数据作用域、容器节点和文件列表识别修复；安装过旧的同版本本地产物时，需要重新安装更新文件，并在节点映射中支持 `container`。
 
-2026-12-03 用户已授权提交、推送、合并 main 并发布 2.1.0；自动发布必须通过 CI 后执行，远程产物需单独核验，不以本地打包成功代替。没有保留后台服务，也没有修改前端仓库。
+2026-12-03 已按用户授权完成提交、推送、合并 main 和 2.1.0 发布，远程产物已单独核验。没有保留后台服务，也没有修改前端仓库；Issue #1 未自动关闭。
